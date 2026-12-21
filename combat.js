@@ -24,7 +24,7 @@
       state:'idle',frame:0,pose:'idle',age:0,duration:0,phase:'',move:'',super:false,
       low:false,guarding:false,knock:false,stun:0,chain:0,action:null,
       last:{},input:{},queue:[],jumpBuffer:0,dashBuffer:0,dashDir:0,tap:0,tapClock:0,
-      brain:{next:0,hold:{}}
+      brain:{next:0,hold:{},recovering:false}
     };
   }
 
@@ -115,6 +115,17 @@
     pose(f,grounded(f)?'idle':'jump');
     f.low=f.knock=false;
   }
+
+  // Easy and Normal share Taiwan Brawl's timing (60 ticks per second).
+  // Only CPU decisions change. Hard keeps its original ranged special odds.
+  const cpuPace=[
+    {opening:36,rest:13,jitter:12,notice:15,think:22,thinkJitter:16,
+      confirm:.04,defend:.22,guardBreak:.12,farSuper:.18,farSpecial:.16,nearSuper:.14,nearSpecial:.12},
+    {opening:26,rest:9,jitter:13,notice:9,think:16,thinkJitter:11,
+      confirm:.22,defend:.42,guardBreak:.32,farSuper:.34,farSpecial:.23,nearSuper:.28,nearSpecial:.17},
+    {opening:0,rest:0,jitter:0,notice:0,think:7,thinkJitter:5,
+      confirm:.74,defend:.72,guardBreak:.8,farSuper:.78,farSpecial:.33,nearSuper:.66,nearSpecial:.14}
+  ];
 
   class BrawlSim {
     constructor(id0=0,id1=1,opts={}) {
@@ -439,12 +450,22 @@
       const dist=Math.abs(foe.x-f.x),dir=foe.x>=f.x?1:-1;
       const move=(sense,extras={})=>({...extras,[sense*dir===1?'right':'left']:true});
       const difficulty=clamp(level|0,1,3);
-      const hard=difficulty===3,easy=difficulty===1;
+      const hard=difficulty===3,easy=difficulty===1,pace=cpuPace[difficulty-1];
       const plan=(ticks,hold={},press={})=>{
         brain.next=this.frame+ticks;brain.hold=hold;return {...hold,...press};
       };
+      // Give the player a short start and an opening after the CPU recovers.
+      if(!hard){
+        if(!this.frame)return plan(pace.opening+Math.floor(rnd()*9));
+        if(f.state==='attack')brain.recovering=true;
+        else if(f.state==='hurt'||f.state==='down')brain.recovering=false;
+        if(brain.recovering && canAct(f) && grounded(f)){
+          brain.recovering=false;
+          return plan(pace.rest+Math.floor(rnd()*pace.jitter));
+        }
+      }
       if(f.state==='attack' && f.action.connected && !f.action.special) {
-        if(f.frame===f.action.start+(hard?2:5) && rnd()<(easy?0.1:hard?0.74:0.42)) {
+        if(f.frame===f.action.start+(hard?2:5) && rnd()<pace.confirm) {
           if(f.move==='light'||f.move==='low') {
             if(f.action.link===1 && rnd()<0.53) return plan(6,{}, {light:true});
             return plan(9,{}, {heavy:true});
@@ -453,15 +474,15 @@
         }
       }
       if(this.frame<brain.next) return brain.hold;
-      const react=easy?19:hard?7:11;
-      const delay=react+Math.floor(rnd()*(easy?16:hard?5:11));
-      if(!canAct(f) && f.state!=='block') return plan(Math.min(5,delay));
-      const incoming=this.shots.find(p=>p.side!==f.side &&
-        (f.x-p.x)*p.dir>0 && Math.abs(f.x-p.x)<p.r+f.stats.body+Math.abs(p.vx)*(react+15));
+      const delay=pace.think+Math.floor(rnd()*pace.thinkJitter);
+      if(!canAct(f) && !(hard && f.state==='block')) return plan(5);
+      // Slower opponents need time to see an attack before reacting to it.
+      const {notice,defend}=pace;
+      const incoming=this.shots.find(p=>p.side!==f.side && p.age>=notice &&
+        (f.x-p.x)*p.dir>0 && Math.abs(f.x-p.x)<p.r+f.stats.body+Math.abs(p.vx)*22);
       const threat=foe.action;
-      const danger=threat && !threat.projectile && foe.frame<threat.end &&
+      const danger=threat && foe.frame>=notice && !threat.projectile && foe.frame<threat.end &&
         dist<threat.reach+f.stats.body+Math.min(240,threat.drive);
-      const defend=easy?0.36:hard?0.72:0.55;
       if(grounded(f) && (incoming || danger) && rnd()<defend) {
         if(incoming && incoming.id!==6 && Math.abs(incoming.x-f.x)>305 && rnd()<0.58)
           return plan(17,move(1),{up:true});
@@ -476,22 +497,24 @@
         if(f.vy>-8 && dist<reach+92) return plan(11,dist>300?move(1):{},rnd()<0.62?{heavy:true}:{light:true});
         return plan(4,move(1));
       }
+      if(!hard && (foe.knock || foe.state==='down'))return plan(easy?28:17);
       if(foe.state==='down') return plan(Math.min(delay,10),dist>reach?move(1):{guard:true});
       if(rnd()<(easy?0.36:hard?0.12:0.21)) return plan(delay+8,rnd()<0.36?move(-1):{});
       if(dist>reach+72) {
-        if(specialReady && dist<specialRange && rnd()<(ranged?0.39:f.meter>=3?0.78:0.33))
+        const chance=hard&&ranged?0.39:f.meter>=3?pace.farSuper:pace.farSpecial;
+        if(specialReady && dist<specialRange && rnd()<chance)
           return plan(delay+6,{}, {special:true});
         if(dist<763 && rnd()<(easy?0.12:0.18)) return plan(16,move(1),{up:true});
         return plan(delay,move(1));
       }
       if(foe.state==='guard'||foe.state==='block'||foe.state==='crouch') {
-        if(rnd()<(easy?0.25:hard?0.8:0.55)) {
+        if(rnd()<pace.guardBreak) {
           if(foe.low) return f.id===1?plan(16,{},{special:true}):plan(15,dist>330?move(1):{},{up:true});
           return plan(delay,{down:true},rnd()<0.6?{heavy:true}:{light:true});
         }
       }
       if(rnd()<(easy?0.16:hard?0.25:0.21)) return plan(delay+3,rnd()<0.64?{guard:true}:move(-1));
-      if(specialReady && rnd()<(f.meter>=3?0.66:0.14)) return plan(delay+10,{}, {special:true});
+      if(specialReady && rnd()<(f.meter>=3?pace.nearSuper:pace.nearSpecial)) return plan(delay+10,{}, {special:true});
       if(dist>reach || rnd()<(easy?0.56:hard?0.23:0.39))
         return plan(delay+6,rnd()<0.24?{down:true}:{},{heavy:true});
       return plan(delay+2,rnd()<0.22?{down:true}:{},{light:true});

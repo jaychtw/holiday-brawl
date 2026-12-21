@@ -36,6 +36,7 @@ test('start, skip, pause, controls, reset and return to select',async()=>{
 test('independent fingers and keyboard input in local mode',async()=>{
  const {obj,canvas,run,click,advance}=await game();
  click('mode');click('opt1');click('fight');click('skip');advance(95);
+ assert.equal(run('G.sim.cpu[1]'),0);
  const tap=(pointerId,clientX,clientY)=>canvas.events.pointerdown({pointerId,clientX,clientY,pointerType:'touch'});
  tap(1,235,641);tap(2,1441,551);
  assert(run('input(0).right && input(1).heavy'));advance(1);canvas.events.pointercancel({pointerId:1});assert(run('!input(0).right && input(1).heavy'));
@@ -44,14 +45,29 @@ test('independent fingers and keyboard input in local mode',async()=>{
 });
 test('practice is untimed and a charged super is always available',async()=>{
  const {run,click,advance}=await game();click('mode');click('opt2');click('fight');advance(95);
+ assert.equal(run('G.sim.cpu[1]'),0);
  run('taps[0].special=true');advance(2);assert(run('G.sim.fighters[0].super'));
  advance(5500);assert.equal(run('G.scene'),'fight');assert.equal(run('G.sim.fighters[0].meter'),3)
+});
+test('VS CPU and Arcade both use the selected level and an active opponent',async()=>{
+ for(const mode of [0,3])for(const level of [1,2,3]){
+   const {run,click,advance}=await game();
+   click('mode');click('opt'+mode);click('difficulty');click('opt'+(level-1));
+   click('fight');click('skip');advance(89);
+   assert.equal(run('G.sim.cpu[1]'),level);
+   run('G.sim.seed=4321');
+   advance(420);
+   assert.ok(run('G.sim.fighters[0].hp < 1000'),'CPU should attack an idle player');
+ }
 });
 test('arcade continues at the same opponent on a loss, then visits seven unique rivals',async()=>{
  const {run,click,advance}=await game();click('mode');click('opt3');click('fight');
  function finish(winner){
    for(let round=0;round<2;round++){
-    advance(210);run('G.sim.fighters['+(1-winner)+'].hp=0');advance(145)
+    run("for(let n=0;n<230 && G.scene!=='fight';n++)tick()");
+    assert.equal(run('G.scene'),'fight');
+    assert.equal(run('G.sim.cpu[1]'),run('G.difficulty'));
+    run('G.sim.fighters['+(1-winner)+'].hp=0');advance(144)
    }
    assert.equal(run('G.scene'),'result');assert.equal(run('G.winner'),winner)
  }

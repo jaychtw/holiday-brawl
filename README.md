@@ -10,7 +10,7 @@ Open `index.html` in a modern browser with the assets directory alongside it. Fo
 
 Select a portrait or use the arrow keys. Select the large character at either side or press **Q** to change who you are choosing. **V** cycles colors, **R** picks a random fighter, **H** shows controls and **Enter** starts the match. Click the mode selector at the top left for the other modes.
 
-- **VS CPU** lets you pick an opponent and difficulty.
+- **VS CPU** and Arcade share the same difficulty setting. Easy gives you time to learn the controls. Normal leaves openings after attacks. Hard reacts quickly and strings together longer combos. The setting changes how the CPU plays. Both sides keep the same health and damage rules.
 - **Local VS** supports two players on the same screen.
 - **Practice** keeps your meter full and gives you an untimed match against a stationary opponent.
 - **Arcade** pits you against the other seven fighters, starting with your chosen rival. The stage alternates after wins. A loss lets you retry the current opponent.

@@ -50,7 +50,8 @@ function begin(){
 function startRound(){
  clearInput();scene('intro');
  const drill=G.mode===2;
- G.sim=new BrawlSim(...G.ids,{cpu:[0,G.mode?0:G.difficulty],seed:Math.floor(Math.random()*4294967296),meter:drill?[3,0]:G.keep});
+ const opponentLevel=G.mode===0||G.mode===3?G.difficulty:0;
+ G.sim=new BrawlSim(...G.ids,{cpu:[0,opponentLevel],seed:Math.floor(Math.random()*4294967296),meter:drill?[3,0]:G.keep});
  Object.assign(G,{trail:[1,1],zoom:1.09,shake:0,flash:0,cinema:null,center:800,callouts:[{life:0},{life:0}],fx:new BrawlEffects()});
  SFX.music('fight');SFX.play('round');say(drill?tr('Practice','練習模式'):tr('Round ','第 ')+G.round+tr('',' 回合'))
 }

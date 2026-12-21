@@ -152,3 +152,61 @@ test('all 192 ordered bot matchups finish with finite, bounded state',()=>{
   }
   assert.equal(total,192);
 });
+
+test('Easy and Normal offer a clear start and leave room after a missed attack',()=>{
+  for(const [level,opening,rest] of [[1,36,13],[2,26,9]])for(let id=0;id<8;id++){
+    const sim=local(0,id,{cpu:[0,level],seed:101+id,meter:[0,3]});
+    const bot=sim.fighters[1];
+    for(let i=0;i<opening;i++){
+      sim.step();
+      assert.equal(bot.state,'idle');
+      assert.equal(bot.x,1125);
+    }
+    // Put the bot into a guaranteed whiff and measure from the end of recovery.
+    sim.beginAttack(bot,'heavy',1);
+    run(sim,bot.action.total);
+    assert.equal(bot.state,'idle');
+    for(let i=0;i<rest;i++){
+      sim.step();
+      assert.equal(bot.state,'idle');
+    }
+    run(sim,450);
+    assert.ok(sim.fighters[0].hp<1000,'an idle player still takes hits');
+  }
+});
+
+test('casual inputs have a fighting chance on Normal and an easier time on Easy',()=>{
+  // Same matchup seeds and human input cadence in each tier. No combo timing,
+  // opponent move inspection or reaction to exact animation frames.
+  const wins=[0,0,0];
+  for(let a=0;a<8;a++)for(let b=0;b<8;b++)for(let level=1;level<=3;level++){
+    const seed=96547+174921*a+98434*b;
+    const sim=local(a,b,{cpu:[0,level],seed});
+    let inputSeed=seed+12123, next=22, hold={};
+    const roll=()=>((inputSeed=(Math.imul(inputSeed,1103515245)+12345)>>>0)/4294967296);
+    const [player,bot]=sim.fighters;
+    for(let t=0;t<10000 && sim.winner===null;t++){
+      let tap={};
+      if(t>=next){
+        next=t+23+Math.floor(roll()*22);
+        const choice=roll();
+        hold={};
+        if(Math.abs(player.x-bot.x)>368){
+          if(choice<.68){
+            hold[player.x<bot.x?'right':'left']=true;
+            tap.up=roll()<.15;
+          }else tap.special=true;
+        }else if(choice<.36)tap.light=true;
+        else if(choice<.7)tap.heavy=true;
+        else if(choice<.92)tap.special=true;
+        else hold.guard=true;
+      }
+      sim.step({...hold,...tap});
+    }
+    assert.notEqual(sim.winner,null);
+    if(sim.winner===0)wins[level-1]++;
+  }
+  const [easy,normal,hard]=wins;
+  assert.ok(easy>normal && normal>hard,'wins by level '+wins);
+  assert.ok(easy>=40 && normal>=16 && normal<=52,'wins by level '+wins);
+});
